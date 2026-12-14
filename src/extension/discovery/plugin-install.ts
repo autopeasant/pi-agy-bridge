@@ -16,6 +16,18 @@ export const DEFAULT_AGY_PLUGIN_DIR = fileURLToPath(new URL("../../../plugin", i
 
 export { resolveMcpEntrypoint } from "../bridge/mcp-launch.ts";
 
+export async function verifyManagedPlugin(pluginDir: string, agyHome: string): Promise<void> {
+  const source = await fs.realpath(pluginDir);
+  const manifest = await readPluginManifest(path.join(source, "plugin.json"));
+  if (!manifest) throw new Error("Bundled Antigravity CLI plugin manifest not found");
+  const target = path.join(agyHome, ".gemini", "config", "plugins", manifest.name);
+  const linked = await fs.realpath(target).catch((error: unknown) => {
+    if (!isNodeError(error, "ENOENT")) throw error;
+    return undefined;
+  });
+  if (linked !== source) throw new Error(`Managed Antigravity CLI plugin must link to the bundled plugin: ${target}`);
+}
+
 export function buildCliProcessEnvironment(endpoint: string): NodeJS.ProcessEnv {
   const launch = createMcpLaunchDescriptor(endpoint);
   return {

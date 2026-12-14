@@ -281,14 +281,16 @@ export class RuntimeSession implements DriverSession {
   private submitting = false;
   private completion: Promise<void> | undefined;
   private failure: Promise<void> | undefined;
-  private readonly home = resolve(expandHome(process.env.GEMINI_HOME || `${homedir()}/.gemini`));
+  private readonly home: string;
 
   constructor(
     connection: RuntimeConnection,
     readonly options: Omit<AcpSessionClientOptions, "connection" | "onUpdate">,
     allowedToolNames: ReadonlySet<string> = new Set(),
     compatibilityKey?: string,
+    geminiHome?: string,
   ) {
+    this.home = resolve(expandHome(geminiHome ?? (process.env.GEMINI_HOME || `${homedir()}/.gemini`)));
     this.compatibilityKey = compatibilityKey;
     this.allowedToolNames = allowedToolNames;
 
@@ -316,7 +318,7 @@ export class RuntimeSession implements DriverSession {
 
   async prepare(signal?: AbortSignal): Promise<void> {
     await this.sessionClient.prepare(signal);
-    this.eventProcessor = new EventProcessor(this.sessionClient.id, this.allowedToolNames);
+    this.eventProcessor = new EventProcessor(this.sessionClient.id, this.allowedToolNames, this.home);
   }
 
   private emit = (event: RuntimeEvent): void => {

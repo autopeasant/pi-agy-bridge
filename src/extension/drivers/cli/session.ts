@@ -10,6 +10,7 @@ import { DEFAULT_AGY_PLUGIN_DIR, buildCliProcessEnvironment } from "../../discov
 import { validateAgyVersion } from "../../runtime/version.ts";
 import { debugLog } from "../../shared/debug.ts";
 import type { BridgeMessage, PreparedDriverSession } from "../types.ts";
+import type { PiBrokerSettings } from "./pi-broker-permissions.ts";
 
 const SUPPORTED_EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const satisfies readonly CliReasoningEffort[];
 const EFFORT_SUFFIX = new RegExp(`^(.+)-(${SUPPORTED_EFFORTS.join("|")})$`, "i");
@@ -60,6 +61,8 @@ export async function prepareRuntime(
     sessionVersion: string;
     executable?: string | undefined;
     installPlugin: (pluginDir: string) => Promise<void>;
+    managedHome?: string | undefined;
+    settings?: (names: readonly string[]) => Promise<PiBrokerSettings | undefined>;
   },
   liveSession: LiveSession,
   selection: ReturnType<typeof resolveModelAndEffort>,
@@ -177,7 +180,10 @@ export async function prepareRuntime(
       checkPreparation();
 
       const executable = dependencies.executable ?? "agy";
+      const settings = standalone ? undefined : await dependencies.settings?.(tools.map((tool) => tool.name));
+      checkPreparation();
       const args = [
+        ...(settings === undefined ? [] : ["--settings", JSON.stringify(settings)]),
         "acp",
         "--stdio",
         "--process-per-session",
@@ -205,6 +211,7 @@ export async function prepareRuntime(
         },
         new Set(tools.map((tool) => tool.name)),
         compatibilityKey,
+        dependencies.managedHome === undefined ? undefined : path.join(dependencies.managedHome, ".gemini"),
       );
 
       await proc.prepare(options?.signal);

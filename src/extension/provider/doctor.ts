@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { DEFAULT_AGY_PLUGIN_DIR, readPluginManifest, resolveMcpEntrypoint } from "../discovery/plugin-install.ts";
+import { DEFAULT_AGY_PLUGIN_DIR, readPluginManifest, resolveMcpEntrypoint, verifyManagedPlugin } from "../discovery/plugin-install.ts";
 import { formatDoctorQuotaLines, type AgyUsage } from "../runtime/usage.ts";
 import { validateAgyVersion } from "../runtime/version.ts";
 import { readVersion } from "../drivers/acp/version.ts";
@@ -11,6 +11,7 @@ export interface DoctorOptions {
   driver: DriverId;
   executable?: string | undefined;
   pluginDir?: string | undefined;
+  managedCliHome?: string | undefined;
   models?: readonly unknown[] | undefined;
   catalogModels?: readonly unknown[] | undefined;
   pluginError?: DriverFailure | undefined;
@@ -45,9 +46,12 @@ export async function collectDoctorReport(options: DoctorOptions): Promise<strin
     try {
       const source = await readPluginManifest(path.join(path.resolve(pluginDir), "plugin.json"));
       if (!source) throw new Error(`Bundled plugin manifest not found: ${pluginDir}`);
-      const target = path.join(os.homedir(), ".gemini", "config", "plugins", source.name);
+      const target = path.join(options.managedCliHome ?? os.homedir(), ".gemini", "config", "plugins", source.name);
       const installed = await readPluginManifest(path.join(target, "plugin.json"));
-      if (!installed) {
+      if (options.managedCliHome !== undefined) {
+        await verifyManagedPlugin(pluginDir, options.managedCliHome);
+        runtimeLine += ` (Managed plugin ${source.version})`;
+      } else if (!installed) {
         pluginLines.push(
           `  ! Plugin ${source.name} not installed (bundled ${source.version}) — ${target}`,
           "    Will install automatically on next Antigravity CLI use."

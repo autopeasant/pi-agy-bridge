@@ -41,7 +41,7 @@ function mapUsage(raw: Usage | null | undefined): Extract<RuntimeEvent, { type: 
   };
 }
 
-function isAllowedNativeTool(call: ToolCallUpdate, sessionId: string): boolean {
+function isAllowedNativeTool(call: ToolCallUpdate, sessionId: string, home: string): boolean {
   const name = call.title ?? call.name ?? call.kind;
   if (typeof name !== "string") return false;
 
@@ -57,7 +57,6 @@ function isAllowedNativeTool(call: ToolCallUpdate, sessionId: string): boolean {
   const target = call.rawInput.Path;
   if (!path.isAbsolute(target) || target.includes("\0") || path.resolve(target) !== target) return false;
 
-  const home = expandHome(process.env.GEMINI_HOME || path.join(os.homedir(), ".gemini"));
   const root = path.resolve(home, "antigravity-cli");
   const steps = path.join(root, "brain", sessionId, ".system_generated", "steps");
   const mcp = path.join(root, "mcp", PI_MCP_SERVER);
@@ -102,7 +101,11 @@ export class EventProcessor {
   private readonly sessionId: string;
   private readonly allowedToolNames: ReadonlySet<string>;
 
-  constructor(sessionId: string, allowedToolNames: ReadonlySet<string> = new Set()) {
+  constructor(
+    sessionId: string,
+    allowedToolNames: ReadonlySet<string> = new Set(),
+    private readonly home = expandHome(process.env.GEMINI_HOME || path.join(os.homedir(), ".gemini")),
+  ) {
     this.sessionId = sessionId;
     this.allowedToolNames = new Set(allowedToolNames);
   }
@@ -189,7 +192,7 @@ export class EventProcessor {
     }
 
     if (isRegisteredPiMcpTool(mcp, this.allowedToolNames)) return;
-    if (isAllowedNativeTool(call, this.sessionId)) return;
+    if (isAllowedNativeTool(call, this.sessionId, this.home)) return;
     if (final && (call.title !== undefined || call.kind !== undefined || call.rawInput !== undefined || call._meta !== undefined || call.name !== undefined)) {
       this.warn(call, emit);
     }

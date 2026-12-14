@@ -21,7 +21,7 @@ import {
 import { RuntimeSessionStore, RuntimeSessionSync } from "../session/state.ts";
 import type { AgyUsage } from "../runtime/usage.ts";
 import { createBridgeDriver } from "../drivers/driver.ts";
-import { Driver as CliDriver } from "../drivers/cli/driver.ts";
+import { Driver as CliDriver, type ManagedCliOptions } from "../drivers/cli/driver.ts";
 import { DEFAULT_AGY_PLUGIN_DIR } from "../discovery/plugin-install.ts";
 import type { BridgeDriver, DriverFailure, DriverId, ToolWarningReason, ToolWarningStatus } from "../drivers/types.ts";
 import { debugArtifact, debugLog } from "../shared/debug.ts";
@@ -190,7 +190,7 @@ export class Bridge {
   public readonly piContextAdapter = new PiContextAdapter();
   public readonly runtimeSessionStore = new RuntimeSessionStore(this.piContextAdapter);
 
-  constructor(pi: ExtensionAPI, driver?: BridgeDriver) {
+  constructor(pi: ExtensionAPI, driver?: BridgeDriver, private readonly fixedDriver = false) {
     this.pi = pi;
     const credential = driver ? undefined : readStoredCredential("agy", path.join(getAgentDir(), "auth.json"));
     const initialDriver = credential?.type === "oauth" && credential.driver === "cli"
@@ -241,6 +241,7 @@ export class Bridge {
   public async switchDriver(driverId: DriverId, modelRegistry?: ExtensionContext["modelRegistry"]): Promise<{ signal: AbortSignal; warning?: string } | undefined> {
     this.lifetime.signal.throwIfAborted();
     if (this.driver.id === driverId) return;
+    if (this.fixedDriver) throw new Error("This Antigravity driver is selected by the package configuration");
 
     const driver = createBridgeDriver(driverId);
     driver.onInstallationProgress = (progress) => this.installationProgress.update(progress);
@@ -355,6 +356,7 @@ export class Bridge {
       const report = await collectDoctorReport({
         driver: this.driver.id,
         executable: this.driver.detectExecutable(),
+        managedCliHome: this.driver instanceof CliDriver ? this.driver.managed?.home : undefined,
         pluginError: this.driver.pluginError,
         catalogModels: this.models,
         discoveryError: this.discoveryError,
@@ -381,7 +383,7 @@ export class Bridge {
       handler: async (_args, ctx) => this.showDoctor(ctx),
     });
 
-    this.pi.registerCommand("agy-bridge:driver", {
+    if (!this.fixedDriver) this.pi.registerCommand("agy-bridge:driver", {
       description: "Select or switch the Antigravity driver (/agy-bridge:driver [cli|acp])",
       handler: async (args, ctx) => {
         let target = args?.trim().toLowerCase();
@@ -598,4 +600,8 @@ export class Bridge {
 
 export function registerAgyProvider(pi: ExtensionAPI): void {
   new Bridge(pi).start();
+}
+
+export function registerManagedAgyCli(pi: ExtensionAPI, options: ManagedCliOptions): void {
+  new Bridge(pi, new CliDriver(options), true).start();
 }

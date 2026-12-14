@@ -162,6 +162,12 @@ For a custom ACP distribution, keep both files in the same directory and set:
 export AGY_ACP_DIR="$HOME/path/to/agy-acp-server"
 ```
 
+### Package-managed CLI
+
+Package managers can register `registerManagedAgyCli` from the extension entrypoint with an absolute `executable`, its `home`, and `delegatePiToolPermissions`. The launcher must run the CLI with that home. The bundled plugin directory must be linked at `<home>/.gemini/config/plugins/pi-agy-bridge`. This registration selects the installed CLI, disables driver switching and runtime plugin installation, and never starts the standalone ACP installer.
+
+When enabled, `delegatePiToolPermissions` passes exact session-only allow rules for the Pi broker tools the current model can see. Existing explicit Antigravity ask and deny rules are preserved. Other MCP servers and native actions get no added grants.
+
 ### Managed ACP Server Details
 
 - **Platforms:** macOS and Linux (x64 and ARM64).
